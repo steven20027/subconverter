@@ -6,11 +6,37 @@ allow-lan: {{ default(global.clash.allow_lan, "true") }}
 mode: Rule
 log-level: {{ default(global.clash.log_level, "info") }}
 external-controller: {{ default(global.clash.external_controller, "127.0.0.1:9090") }}
-{% if default(request.clash.dns, "") == "1" %}
 dns:
   enable: true
-  listen: :1053
-{% endif %}
+  listen: 0.0.0.0:1053
+  ipv6: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter-mode: blacklist
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+    - "*.in-addr.arpa"
+    - "*.ip6.arpa"
+    - "localhost.weixin.qq.com"
+    - "dns.weixin.qq.com"
+    - "dns.weixin.qq.com.cn"
+    - "multimedia.nt.qq.com.cn"
+    - "+.qpic.cn"
+    - "+.qlogo.cn"
+  respect-rules: true
+  nameserver:
+    - "https://cloudflare-dns.com/dns-query"
+    - "https://dns.google/dns-query"
+  proxy-server-nameserver:
+    - "https://dns.alidns.com/dns-query"
+    - "https://doh.pub/dns-query"
+  nameserver-policy:
+    "geosite:cn,private":
+      - "https://dns.alidns.com/dns-query#DIRECT"
+      - "https://doh.pub/dns-query#DIRECT"
+    "+.xhscdn.com":
+      - "https://dns.alidns.com/dns-query#DIRECT"
 {% if local.clash.new_field_name == "true" %}
 proxies: ~
 proxy-groups: ~
