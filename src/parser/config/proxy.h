@@ -24,6 +24,8 @@ enum class ProxyType
     Hysteria,
     Hysteria2,
     AnyTLS,
+    VLESS,
+    TUIC,
 };
 
 inline String getProxyTypeName(ProxyType type)
@@ -54,6 +56,10 @@ inline String getProxyTypeName(ProxyType type)
         return "Hysteria2";
     case ProxyType::AnyTLS:
         return "AnyTLS";
+    case ProxyType::VLESS:
+        return "VLESS";
+    case ProxyType::TUIC:
+        return "TUIC";
     default:
         return "Unknown";
     }
@@ -130,6 +136,22 @@ struct Proxy
     StringArray Alpn;
 
     uint32_t CWND = 0;
+
+    // VLESS
+    String Flow;
+    String Encryption;
+    String PacketEncoding;
+    String Security; // "", "tls" or "reality"
+    String ClientFingerprint; // uTLS fingerprint (fp / client-fingerprint)
+    String RealityShortId;
+    String XhttpMode;
+    // TUIC
+    String CongestionController;
+    String UdpRelayMode;
+    tribool DisableSNI;
+    String HeartbeatInterval;
+    tribool ReduceRtt;
+    tribool ZeroRtt;
 };
 
 #define SS_DEFAULT_GROUP "SSProvider"
@@ -143,5 +165,7 @@ struct Proxy
 #define HYSTERIA_DEFAULT_GROUP "HysteriaProvider"
 #define HYSTERIA2_DEFAULT_GROUP "Hysteria2Provider"
 #define ANYTLS_DEFAULT_GROUP "AnyTLSProvider"
+#define VLESS_DEFAULT_GROUP "VLESSProvider"
+#define TUIC_DEFAULT_GROUP "TUICProvider"
 
 #endif // PROXY_H_INCLUDED

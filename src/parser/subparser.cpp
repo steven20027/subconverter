@@ -271,6 +271,138 @@ void anyTLSConstruct(
     node.SNI = sni;
 }
 
+static StringArray splitAlpn(const std::string &alpn)
+{
+    StringArray result;
+    if(alpn.empty())
+        return result;
+    for(const std::string &item : split(alpn, ","))
+    {
+        std::string value = trim(item);
+        if(!value.empty())
+            result.emplace_back(value);
+    }
+    return result;
+}
+
+// Split "[userinfo@]host:port" (host may be a bracketed IPv6 literal).
+// Returns false when there is no usable host/port.
+static bool parseAuthority(const std::string &authority, std::string &userinfo, std::string &host, std::string &port)
+{
+    std::string hostport = authority;
+    std::string::size_type at = authority.rfind('@');
+    if(at != std::string::npos)
+    {
+        userinfo = authority.substr(0, at);
+        hostport = authority.substr(at + 1);
+    }
+    else
+        userinfo.clear();
+    if(hostport.empty())
+        return false;
+    if(hostport.front() == '[')
+    {
+        std::string::size_type close = hostport.find(']');
+        if(close == std::string::npos || close + 1 >= hostport.size() || hostport[close + 1] != ':')
+            return false;
+        host = hostport.substr(1, close - 1);
+        port = hostport.substr(close + 2);
+    }
+    else
+    {
+        std::string::size_type colon = hostport.rfind(':');
+        if(colon == std::string::npos)
+            return false;
+        host = hostport.substr(0, colon);
+        port = hostport.substr(colon + 1);
+    }
+    return !host.empty() && !port.empty() && port != "0";
+}
+
+void vlessConstruct(
+    Proxy &node,
+    const std::string &group,
+    const std::string &remarks,
+    const std::string &server,
+    const std::string &port,
+    const std::string &uuid,
+    const std::string &flow,
+    const std::string &encryption,
+    const std::string &network,
+    const std::string &host,
+    const std::string &path,
+    const std::string &security,
+    const std::string &sni,
+    const std::string &client_fingerprint,
+    const std::string &reality_public_key,
+    const std::string &reality_short_id,
+    const std::string &alpn,
+    const std::string &packet_encoding,
+    const std::string &xhttp_mode,
+    tribool udp,
+    tribool tfo,
+    tribool scv,
+    const std::string &underlying_proxy
+) {
+    commonConstruct(node, ProxyType::VLESS, group, remarks, server, port, udp, tfo, scv, tribool(), underlying_proxy);
+    node.UserId = uuid.empty() ? "00000000-0000-0000-0000-000000000000" : uuid;
+    node.Flow = flow;
+    node.Encryption = encryption;
+    node.TransferProtocol = network.empty() ? "tcp" : network;
+    if(node.TransferProtocol == "splithttp")
+        node.TransferProtocol = "xhttp";
+    node.Host = host;
+    node.Path = path;
+    node.Security = security;
+    node.TLSSecure = security == "tls" || security == "reality";
+    node.SNI = sni;
+    node.ServerName = sni;
+    node.ClientFingerprint = client_fingerprint;
+    node.PublicKey = reality_public_key;
+    node.RealityShortId = reality_short_id;
+    node.Alpn = splitAlpn(alpn);
+    node.PacketEncoding = packet_encoding;
+    node.XhttpMode = xhttp_mode;
+}
+
+void tuicConstruct(
+    Proxy &node,
+    const std::string &group,
+    const std::string &remarks,
+    const std::string &server,
+    const std::string &port,
+    const std::string &uuid,
+    const std::string &password,
+    const std::string &ip,
+    const std::string &sni,
+    const std::string &alpn,
+    const std::string &congestion_controller,
+    const std::string &udp_relay_mode,
+    tribool disable_sni,
+    const std::string &heartbeat_interval,
+    tribool reduce_rtt,
+    tribool zero_rtt,
+    tribool udp,
+    tribool tfo,
+    tribool scv,
+    const std::string &underlying_proxy
+) {
+    commonConstruct(node, ProxyType::TUIC, group, remarks, server, port, udp, tfo, scv, tribool(), underlying_proxy);
+    node.TLSSecure = true;
+    node.UserId = uuid;
+    node.Password = password;
+    node.SelfIP = ip;
+    node.SNI = sni;
+    node.ServerName = sni;
+    node.Alpn = splitAlpn(alpn);
+    node.CongestionController = congestion_controller;
+    node.UdpRelayMode = udp_relay_mode;
+    node.DisableSNI = disable_sni;
+    node.HeartbeatInterval = heartbeat_interval;
+    node.ReduceRtt = reduce_rtt;
+    node.ZeroRtt = zero_rtt;
+}
+
 void explodeVmess(std::string vmess, Proxy &node)
 {
     std::string version, ps, add, port, type, id, aid, net, path, host, tls, sni;
@@ -1396,6 +1528,97 @@ void explodeClash(Node yamlnode, std::vector<Proxy> &nodes)
 
             anyTLSConstruct(node, group, ps, server, port, password, sni, udp, tfo, scv, underlying_proxy);
             break;
+        case "vless"_hash:
+            {
+            group = VLESS_DEFAULT_GROUP;
+            singleproxy["uuid"] >>= id;
+            std::string flow, encryption, security, client_fingerprint, reality_public_key, reality_short_id, packet_encoding, xhttp_mode;
+            singleproxy["flow"] >>= flow;
+            singleproxy["encryption"] >>= encryption;
+            net = singleproxy["network"].IsDefined() ? safe_as<std::string>(singleproxy["network"]) : "tcp";
+            singleproxy["servername"] >>= sni;
+            if(sni.empty())
+                singleproxy["sni"] >>= sni;
+            singleproxy["client-fingerprint"] >>= client_fingerprint;
+            singleproxy["packet-encoding"] >>= packet_encoding;
+            if(singleproxy["reality-opts"].IsDefined())
+            {
+                singleproxy["reality-opts"]["public-key"] >>= reality_public_key;
+                singleproxy["reality-opts"]["short-id"] >>= reality_short_id;
+            }
+            if(singleproxy["alpn"].IsSequence())
+            {
+                std::string alpn_item;
+                for(uint32_t j = 0; j < singleproxy["alpn"].size(); j++)
+                {
+                    singleproxy["alpn"][j] >>= alpn_item;
+                    if(!alpn_item.empty())
+                        alpn += (alpn.empty() ? "" : ",") + alpn_item;
+                }
+            }
+            else
+                singleproxy["alpn"] >>= alpn;
+            host.clear(); path.clear();
+            switch(hash_(net))
+            {
+            case "ws"_hash:
+            case "httpupgrade"_hash:
+                singleproxy["ws-opts"]["path"] >>= path;
+                singleproxy["ws-opts"]["headers"]["Host"] >>= host;
+                break;
+            case "grpc"_hash:
+                singleproxy["grpc-opts"]["grpc-service-name"] >>= path;
+                break;
+            case "xhttp"_hash:
+                singleproxy["xhttp-opts"]["path"] >>= path;
+                singleproxy["xhttp-opts"]["host"] >>= host;
+                singleproxy["xhttp-opts"]["mode"] >>= xhttp_mode;
+                break;
+            case "h2"_hash:
+                singleproxy["h2-opts"]["path"] >>= path;
+                singleproxy["h2-opts"]["host"][0] >>= host;
+                break;
+            case "http"_hash:
+                singleproxy["http-opts"]["path"][0] >>= path;
+                singleproxy["http-opts"]["headers"]["Host"][0] >>= host;
+                break;
+            default:
+                break;
+            }
+            bool tls_enabled = safe_as<std::string>(singleproxy["tls"]) == "true";
+            security = !reality_public_key.empty() ? "reality" : (tls_enabled ? "tls" : "");
+            vlessConstruct(node, group, ps, server, port, id, flow, encryption, net, host, path, security, sni, client_fingerprint, reality_public_key, reality_short_id, alpn, packet_encoding, xhttp_mode, udp, tfo, scv, underlying_proxy);
+            break;
+            }
+        case "tuic"_hash:
+            {
+            group = TUIC_DEFAULT_GROUP;
+            singleproxy["uuid"] >>= id;
+            singleproxy["password"] >>= password;
+            singleproxy["ip"] >>= ip;
+            singleproxy["sni"] >>= sni;
+            std::string congestion_controller, udp_relay_mode, heartbeat_interval;
+            singleproxy["congestion-controller"] >>= congestion_controller;
+            singleproxy["udp-relay-mode"] >>= udp_relay_mode;
+            singleproxy["heartbeat-interval"] >>= heartbeat_interval;
+            tribool disable_sni = safe_as<std::string>(singleproxy["disable-sni"]);
+            tribool reduce_rtt = safe_as<std::string>(singleproxy["reduce-rtt"]);
+            tribool zero_rtt = safe_as<std::string>(singleproxy["zero-rtt"]);
+            if(singleproxy["alpn"].IsSequence())
+            {
+                std::string alpn_item;
+                for(uint32_t j = 0; j < singleproxy["alpn"].size(); j++)
+                {
+                    singleproxy["alpn"][j] >>= alpn_item;
+                    if(!alpn_item.empty())
+                        alpn += (alpn.empty() ? "" : ",") + alpn_item;
+                }
+            }
+            else
+                singleproxy["alpn"] >>= alpn;
+            tuicConstruct(node, group, ps, server, port, id, password, ip, sni, alpn, congestion_controller, udp_relay_mode, disable_sni, heartbeat_interval, reduce_rtt, zero_rtt, udp, tfo, scv, underlying_proxy);
+            break;
+            }
         default:
             continue;
         }
@@ -1622,6 +1845,127 @@ void explodeAnyTLS(std::string anytls, Proxy &node) {
     if (remarks.empty())
         remarks = add + ":" + port;
     anyTLSConstruct(node, ANYTLS_DEFAULT_GROUP, remarks, add, port, password, sni, udp, tribool(), scv, "");
+}
+
+void explodeVLESS(std::string vless, Proxy &node)
+{
+    std::string add, port, uuid, remarks, addition, userinfo;
+    vless = vless.substr(8); // strip "vless://"
+
+    std::string::size_type pos = vless.rfind('#');
+    if(pos != std::string::npos)
+    {
+        remarks = urlDecode(vless.substr(pos + 1));
+        vless.erase(pos);
+    }
+    pos = vless.find('?');
+    if(pos != std::string::npos)
+    {
+        addition = vless.substr(pos + 1);
+        vless.erase(pos);
+    }
+    // tolerate a trailing "/" before the query string
+    if(!vless.empty() && vless.back() == '/')
+        vless.pop_back();
+    if(!parseAuthority(vless, userinfo, add, port))
+        return;
+    uuid = urlDecode(userinfo);
+
+    auto arg = [&addition](const std::string &name) { return urlDecode(getUrlArg(addition, name)); };
+    std::string network = arg("type");
+    if(network.empty())
+        network = "tcp";
+    std::string host = arg("host");
+    std::string path = arg("path");
+    if(network == "grpc")
+    {
+        std::string service = arg("serviceName");
+        if(service.empty())
+            service = arg("service_name");
+        if(!service.empty())
+            path = service;
+    }
+    std::string security = arg("security");
+    if(security == "none")
+        security.clear();
+    std::string sni = arg("sni");
+    if(sni.empty() && (network == "ws" || network == "xhttp" || network == "httpupgrade" || network == "h2" || network == "http"))
+        sni = host;
+    std::string insecure = arg("allowInsecure");
+    if(insecure.empty())
+        insecure = arg("allow_insecure");
+    if(insecure.empty())
+        insecure = arg("insecure");
+    tribool scv = insecure.empty() ? tribool() : tribool(insecure);
+    tribool udp = arg("udp").empty() ? tribool() : tribool(arg("udp"));
+
+    if(remarks.empty())
+        remarks = add + ":" + port;
+    vlessConstruct(node, VLESS_DEFAULT_GROUP, remarks, add, port, uuid,
+        arg("flow"), arg("encryption"), network, host, path, security, sni,
+        arg("fp"), arg("pbk"), arg("sid"), arg("alpn"),
+        arg("packetEncoding").empty() ? arg("packet-encoding") : arg("packetEncoding"),
+        arg("mode"), udp, tribool(), scv, "");
+}
+
+void explodeTUIC(std::string tuic, Proxy &node)
+{
+    std::string add, port, uuid, password, remarks, addition, userinfo;
+    tuic = tuic.substr(7); // strip "tuic://"
+
+    std::string::size_type pos = tuic.rfind('#');
+    if(pos != std::string::npos)
+    {
+        remarks = urlDecode(tuic.substr(pos + 1));
+        tuic.erase(pos);
+    }
+    pos = tuic.find('?');
+    if(pos != std::string::npos)
+    {
+        addition = tuic.substr(pos + 1);
+        tuic.erase(pos);
+    }
+    if(!tuic.empty() && tuic.back() == '/')
+        tuic.pop_back();
+    if(!parseAuthority(tuic, userinfo, add, port))
+        return;
+    // TUIC v5: uuid:password; tolerate a bare password (uuid left empty)
+    std::string::size_type colon = userinfo.find(':');
+    if(colon != std::string::npos)
+    {
+        uuid = urlDecode(userinfo.substr(0, colon));
+        password = urlDecode(userinfo.substr(colon + 1));
+    }
+    else
+        password = urlDecode(userinfo);
+
+    auto arg = [&addition](const std::string &name) { return urlDecode(getUrlArg(addition, name)); };
+    auto firstArg = [&arg](std::initializer_list<const char *> names) {
+        for(const char *name : names)
+        {
+            std::string value = arg(name);
+            if(!value.empty())
+                return value;
+        }
+        return std::string();
+    };
+    std::string insecure = firstArg({"allow_insecure", "allowInsecure", "insecure"});
+    tribool scv = insecure.empty() ? tribool() : tribool(insecure);
+    std::string disable_sni = firstArg({"disable_sni", "disable-sni"});
+    tribool disableSni = disable_sni.empty() ? tribool() : tribool(disable_sni);
+    std::string reduce_rtt = firstArg({"reduce_rtt", "reduce-rtt"});
+    tribool reduceRtt = reduce_rtt.empty() ? tribool() : tribool(reduce_rtt);
+    std::string zero_rtt = firstArg({"zero_rtt", "zero-rtt", "zero_rtt_handshake"});
+    tribool zeroRtt = zero_rtt.empty() ? tribool() : tribool(zero_rtt);
+
+    if(remarks.empty())
+        remarks = add + ":" + port;
+    tuicConstruct(node, TUIC_DEFAULT_GROUP, remarks, add, port, uuid, password,
+        arg("ip"), arg("sni"), arg("alpn"),
+        firstArg({"congestion_control", "congestion-controller", "congestionControl"}),
+        firstArg({"udp_relay_mode", "udp-relay-mode", "udpRelayMode"}),
+        disableSni, firstArg({"heartbeat", "heartbeat_interval", "heartbeat-interval"}),
+        reduceRtt, zeroRtt, tribool(), tribool(), scv, "");
 }
 
 // peer = (public-key = bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=, allowed-ips = "0.0.0.0/0, ::/0", endpoint = engage.cloudflareclient.com:2408, client-id = 139/184/125),(public-key = bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=, endpoint = engage.cloudflareclient.com:2408)
@@ -2594,6 +2938,10 @@ void explode(const std::string &link, Proxy &node)
         explodeHysteria2(link, node);
     else if (startsWith(link, "anytls://"))
         explodeAnyTLS(link, node);
+    else if (startsWith(link, "vless://"))
+        explodeVLESS(link, node);
+    else if (startsWith(link, "tuic://"))
+        explodeTUIC(link, node);
     else if(isLink(link))
         explodeHTTPSub(link, node);
 }
