@@ -2989,7 +2989,9 @@ void explodeSub(std::string sub, std::vector<Proxy> &nodes)
     //try to parse as normal subscription
     if(!processed)
     {
-        sub = urlSafeBase64Decode(sub);
+        //plain-text subscriptions (one share link per line) must not be base64-decoded
+        if(!regFind(sub, "(ss|ssr|vmess|vless|tuic|trojan|hysteria2|hy2|anytls|socks)://"))
+            sub = urlSafeBase64Decode(sub);
         if(regFind(sub, "(vmess|shadowsocks|http|trojan)\\s*?="))
         {
             if(explodeSurge(sub, nodes))
