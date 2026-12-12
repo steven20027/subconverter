@@ -24,6 +24,15 @@ dns:
     - "multimedia.nt.qq.com.cn"
     - "+.qpic.cn"
     - "+.qlogo.cn"
+    - "+.bilivideo.com"
+    - "+.bilivideo.cn"
+    - "+.hdslb.com"
+    - "+.acgvideo.com"
+    - "+.biliapi.net"
+    - "+.biliimg.com"
+    - "+.ourdvsss.com"
+    - "+.ksyungslb.com"
+    - "+.00cdn.com"
   respect-rules: true
   nameserver:
     - "https://cloudflare-dns.com/dns-query"
@@ -37,6 +46,9 @@ dns:
       - "https://doh.pub/dns-query#DIRECT"
     "+.xhscdn.com":
       - "https://dns.alidns.com/dns-query#DIRECT"
+    "+.bilivideo.com,+.bilivideo.cn,+.hdslb.com,+.acgvideo.com,+.biliapi.net,+.biliimg.com,+.bilicdn1.com,+.bilicdn2.com,+.bilicdn3.com,+.bilicdn4.com,+.bilicdn5.com,+.ourdvsss.com,+.ksyungslb.com,+.00cdn.com,+.kunlunhuf.com,+.kunlunpi.com":
+      - "https://dns.alidns.com/dns-query#DIRECT"
+      - "https://doh.pub/dns-query#DIRECT"
 {% if local.clash.new_field_name == "true" %}
 proxies: ~
 proxy-groups: ~
